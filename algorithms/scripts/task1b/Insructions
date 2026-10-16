@@ -1,0 +1,123 @@
+Task 1B — Instructions
+
+Task 0 must be complete before you start, and The UR7e Arm is the manual for this arm.
+1. Objective
+
+Control the arm so that the end effector moves through the five waypoints below, without raising a protective stop. Hold each waypoint for two seconds.
+
+Every row is a position for the tool centre point tcp, in the base_link frame.
+#	X (m)	Y (m)	Z (m)
+1	−0.4085	−0.5379	0.1967
+2	−0.8000	−0.0005	0.3967
+3	−0.7430	0.5280	0.1967
+4	−0.4097	0.5280	0.1967
+5	−0.0763	0.5280	0.1967
+1 2 +200 mm in Z 3 4 5 +X +Y base_link 0.5 m
+The same five rows from above, in base_link. The dashed line is the order to reach them in.
+2. Marking scheme
+
+Marks come from the tcp pose.
+Scoring formula
+Task 1B Marks = (AWR × 7) + B
+Scoring components
+Component	Description	Max marks
+AWR	Arm Waypoints Reached	35 marks (5 waypoints × 7)
+B	Bonus	5 marks
+How each waypoint is scored
+
+			
+			
+			
+			
+			
+			
+			
+			
+3. Starting from the boilerplate
+
+Start from algorithms/boilerplate/task1b_boilerplate.py: copy it into algorithms/scripts/task1b/, rename it, and write your solution in the copy. Making your node runnable covers what a copied file needs before ros2 run will find it.
+
+Then list it in the SCRIPTS array in algorithms/setup.py. The entry is a path from the package root, not a bare file name:
+
+SCRIPTS = [
+    'scripts/task1b/arm_waypoints.py',
+]
+
+SCRIPTS starts empty, and the three files in boilerplate/ are left out of it. Nothing is installed until you add your own copy, so ros2 pkg executables algorithms is empty until then. That is correct.
+
+The file also needs #!/usr/bin/env python3 as its first line and the executable bit. Copying the boilerplate with cp preserves both; a file created in an editor has neither, and installs fine before refusing to start.
+
+Then rebuild and re-source, and check it actually installed:
+Terminal window
+
+cd ~/ros2_ws
+colcon build --packages-select algorithms
+source install/setup.bash
+ros2 pkg executables algorithms
+
+Rebuild and re-source after every edit
+
+ros2 run starts the copy installed by the last build, not the file in your editor. Run colcon build from ~/ros2_ws and source the workspace again in every terminal.
+
+Your code is read against Coding Standards.
+4. Running the task
+
+Use two terminals. In the first terminal, launch the Task 1B world. Leave it running:
+Terminal window
+
+ros2 launch eyantra_kepler_colony task1b.launch.py
+
+Gazebo opens with the UR7e in its default joint configuration. Wait for the arm controller to report that it is ready, because commands sent before this line are dropped:
+
+[ur_arm_controller]: ready: arm verified, safety armed
+
+Then run your node in the second terminal:
+Terminal window
+
+ros2 run algorithms <YOUR_NODE>.py
+
+5. The topics you use
+
+The arm accepts velocity commands only. It has two control modes and one is active at a time; end-effector servoing is the default at startup. Commanding the arm covers both modes and the service that switches between them.
+Mode	Topic	Type	You command
+End-effector servoing	/delta_twist_cmds	geometry_msgs/msg/TwistStamped	the linear and angular velocity of the tcp relative to base_link
+Joint servoing	/delta_joint_cmds	control_msgs/msg/JointJog	the angular velocity of each joint
+
+Three more sections of that manual decide whether your node works:
+Section	What it decides
+Command rate, acceleration and scaling	How often you publish, and the limits to stay inside
+The safety system	When the arm faults, and how to recover
+Joint limits and the start pose	Where it starts, and how far each joint travels
+
+The arm takes velocity commands, so your node has to close the loop itself. /tcp_pose_raw carries the tcp pose in base_link for that. The approach loop covers the method.
+
+Write the motion control yourself
+
+Ready-made motion planning packages are not allowed in this theme. MoveIt2 is one example; the rule covers any package that plans or executes a trajectory for you.
+
+You may use any method to close it. A unit vector for the direction and a speed of your choosing is enough. PID Controller has a figure you can tune before writing a line. What has to be yours is the code that reads the pose, decides the command, and stops.
+6. Checking the run
+
+Watch the tool pose while your node runs, and compare it against the table in step 1:
+Terminal window
+
+ros2 topic echo /tcp_pose_raw
+
+Watch the arm’s state at the same time. Status codes lists what each code means:
+Terminal window
+
+ros2 topic echo /arm_status
+
+Time the holds rather than judging them by eye. A hold that ends at 1.8 s is not credited.
+Expected output
+
+The arm reaches all five waypoints in order, holds each one for two seconds, and finishes without latching.
+One complete run. The tool stops at each waypoint and stands still before the next leg.
+If something did not work
+Symptom	Cause and resolution
+The arm does not move and nothing errors	The wrong input controller is active, or you are publishing too slowly. See The active input controller
+The arm stops after a short move and ignores every command after it	A critical check has latched it. See Recovering from a latch
+The tool drifts past the waypoint and comes back	The loop has no stopping condition, or the speed does not fall as the tool closes. See Choosing the speed
+Package 'algorithms' not found	The workspace was not rebuilt or not re-sourced. See Update the workspace
+
+The arm’s own Common problems table covers more. Setup problems that are not about this subtask are in Common Setup Problems, and anything else goes on the Discussion Forum with the complete output.

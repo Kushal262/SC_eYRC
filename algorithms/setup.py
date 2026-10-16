@@ -32,11 +32,15 @@ package_name = 'algorithms'
 #   * a script needs `#!/usr/bin/env python3` on its first line and the executable bit
 #     (`chmod +x`), or it installs fine and then refuses to start.
 SCRIPTS = [
-    # Your nodes go here, for example:
-    # 'scripts/task1a/task1a.py',
-    # 'scripts/task1b/task1b.py',
-    # 'scripts/task1c/task1c.py',
+    'scripts/task1a/ore_detector.py',
+    'scripts/task1a/ore_detector_V2.py',
+    'scripts/task1a/hsv_tuner.py',
+    'scripts/task1b/arm_waypoints.py',
+    'scripts/task1c/path_follower.py',
+    'scripts/task2a/task2A_perception.py',
+    'scripts/task2a/task2A_manipulation.py',
 ]
+
 
 setup(
     name=package_name,

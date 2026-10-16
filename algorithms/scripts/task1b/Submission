@@ -1,0 +1,121 @@
+Task 1B — Submission
+
+Task 1B is submitted as two things. One zip file holds the evaluator’s record of your run and the algorithm file you ran. A screen recording of that same run goes on YouTube.
+What you submit
+#	Item	Submitted on	Marks
+1	SC#<TEAM_ID>_task1B.zip — the evaluator’s result.zip and your algorithm file	eYRC portal	40
+2	A screen recording of the run, unlisted on YouTube	eYRC portal, as a URL	Required. A submission with no working URL is not marked
+
+The evaluator prints your result as soon as the run ends, and writes result.zip alongside it. That printed result is for your own reference: it becomes official only once the zip is uploaded on the portal.
+
+The full marking scheme is on Instructions.
+
+All submitted files are checked using plagiarism detection software. A plagiarised submission may result in disqualification of the team.
+
+Deadline
+
+Each subtask’s deadline is in the Task 1 Overview. The portal stops accepting uploads at 11:59 PM IST on the day named.
+Procedure
+
+    Start the screen recorderbefore the launch, so the whole run is in one video
+    Launch the Task 1B worldterminal 1, left running to the end
+    Start the evaluator with your task and team IDterminal 2, and wait for Ready
+    Run your algorithmterminal 3, only once Ready has printed
+    Press q in the evaluator once the arm has finishedit scores the run and writes the zip
+    Stop the recorder and upload the video, unlistedwith the printed result still on screen
+    Zip the evaluator's record with your script and upload bothtwo files in the zip, plus the video URL
+
+The evaluator must be listening before your node moves the arm. Steps 2 to 4 decide whether the run scores.
+
+The procedure uses three terminals.
+
+Terminator — a Multi-Pane Terminal
+
+Terminator lets you split one window into several terminals, so Gazebo, the evaluator and your node are visible at once.
+1. Start the screen recording
+
+Start the recorder before the launch, so one video holds the whole run. That is the launch, the evaluator reaching Ready, your node moving the arm, and the printed result. Full screen, with Gazebo and the terminals visible.
+
+Record at 1080p, 720p minimum, so the terminal text stays readable. Any recorder is acceptable: OBS Studio (sudo apt install obs-studio), or GNOME’s own on Ctrl + Alt + Shift + R.
+
+Arrange the windows before you start recording, and leave them where they are until the run ends. Gazebo takes one half of the screen and the terminals the other.
+Gazebo Sim filling the left half of the screen, beside a Terminator window split into four panes running the launch, the evaluator and the algorithm
+Gazebo on one half, the terminals on the other, all visible from the launch to the printed result.
+2. Launch the Task 1B world
+
+In the first terminal, and leave it running for the whole procedure:
+Terminal window
+
+ros2 launch eyantra_kepler_colony task1b.launch.py
+
+Wait for this line before going on:
+
+[ur_arm_controller]: ready: arm verified, safety armed
+
+3. Start the evaluator
+
+The evaluator is eyrc-sc-evaluator, in the src directory of your workspace. In a second terminal:
+Terminal window
+
+cd ~/ros2_ws/src
+./eyrc-sc-evaluator --task 1B --team-id <YOUR_TEAM_ID>
+
+Your team ID is the number on your eYRC dashboard, digits only, with no SC prefix, no #, no spaces. Leave either argument off and the evaluator prompts for it. It echoes the task and team ID back before the run starts, so check them there, then wait for Ready.
+
+Relaunch the world between attempts, and stop any node left running from an earlier one.
+4. Run your algorithm
+
+In a third terminal, once the evaluator has printed Ready. Anything before that is not part of the run.
+Terminal window
+
+ros2 run algorithms <YOUR_NODE>.py
+
+Let it run through all five waypoints, in order.
+
+Do not pause Gazebo during the run
+
+Every duration is timed on the simulation clock, the two-second hold included. A paused world never completes a hold, so every waypoint is scored as a miss.
+5. Package the submission
+
+Press q in the evaluator’s terminal once your run has ended. It scores the run, prints your result, and writes ~/ros2_ws/src/SC-<TEAM_ID>-task-1B/ with result.zip inside it. That folder’s name is not the name of the zip you upload: it uses hyphens and no #. Take the zip’s name from this page.
+
+Open that folder in Files, and copy the algorithm script you ran into it. Then select both files, right-click the selection and choose Compress…, name the archive SC#<TEAM_ID>_task1B, leave the format on .zip, and press Create.
+Selecting result.zip and task1B.py in the Files window, right-clicking, choosing Compress, and naming the archive SC#1455_task1B.zip
+Select the two files themselves, not the folder holding them, or the zip comes out as one folder.
+
+Your submission is one new zip holding two files:
+
+    SC#1455_task1B.zipthe only file you upload
+        result.zipwritten by the evaluator, uploaded exactly as it was written
+        task1B.pycopy the algorithm script you used into the folder and rename it to task1B.py.
+
+The submission zip. Both files sit at the top level, with no directory around them.
+
+Do not unpack or rebuild
+result.zip
+
+Upload it exactly as the evaluator wrote it: a file that has been unpacked or rebuilt cannot be marked. The folder holding it is emptied and rewritten every time you run the evaluator, so copy it elsewhere to keep a run.
+6. Upload the recording
+
+Stop the recorder now that the printed result is in the video. Upload it to YouTube with its visibility set to Unlisted, not Private. Keep the URL for the portal, and keep the video up until Stage 1 results are out.
+7. Upload on the portal
+
+Upload the zip on the Task 1 page of the eYRC portal, and submit the YouTube URL alongside it.
+Before you upload
+
+    The zip is named for your team — SC#1455_task1B.zip for team 1455.
+    The zip holds exactly two files, with no folder among them. Double-click it to look inside.
+    result.zip is the file the evaluator wrote, unopened and unedited.
+    The algorithm file is the one that produced the run, not an earlier copy.
+    The video is Unlisted, not Private, and it shows the launch, the Ready line, the arm moving and the printed result.
+
+If something did not work
+Symptom	Cause and resolution
+error while loading shared libraries: libcontrol_msgs... when the evaluator starts	The evaluator is a ROS 2 node, so it cannot start unless ROS 2 has been sourced in that terminal. Run source /opt/ros/jazzy/setup.bash, then source ~/ros2_ws/install/setup.bash, and start it again
+The evaluator prompts for a task and a team ID	One of the two arguments is missing. Answer the prompts, or pass --task 1B --team-id <YOUR_TEAM_ID>
+The result is 0 although the arm moved	The node started before the evaluator printed Ready. Relaunch the world and take the steps in order
+Every waypoint scores as a miss, and the arm visibly held each one	Gazebo was paused during the run. The holds are timed on the simulation clock
+The second attempt behaves differently from the first	The world was not relaunched, or a node from the first attempt is still publishing
+The zip holds one folder rather than the two files	The folder itself was compressed. Open it, select the two files inside, and compress the selection
+
+Faults in the arm itself are in Common problems. Setup problems that are not about this subtask are in Common Setup Problems. Post anything else on the Discussion Forum, with the complete error output.

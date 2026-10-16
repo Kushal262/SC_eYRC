@@ -1,0 +1,425 @@
+The UR7e Arm
+
+Controlling a Robotic Arm explains what joint and end-effector servoing are. This page assumes you have read it, and says what this arm does.
+
+Every number on this page is from the simulated arm
+
+A Hardware section will be added for Stage 2, where qualifying teams work the physical arms remotely at IIT Bombay. The interface is designed to be the same on both, so what you build against this page should carry over.
+The UR7e arm mounted on its base station, with the ore conveyor and the eBot alongside
+The arm is bolted to a fixed base station, with the crusher, the conveyor and the cargo rover around it.
+What is on the arm
+Part	What it is
+UR7e, 6 joints	shoulder_pan, shoulder_lift, elbow, wrist_1, wrist_2, wrist_3
+Magnetic tool	A 0.5 kg electromagnet on the flange. On or off, with no gripper and no fingers
+Wrist force–torque sensor	Measures what the tool is pushing against, at 100 Hz
+Contact sensors on every link	Report contact on the arm’s body, and not only on its tool
+RealSense D435i	Fixed to the arm’s base, looking down over the workspace. See The RealSense Camera
+ur_arm_controller	The controller you send commands to. It enforces the arm’s safety rules
+The workspace around the arm
+
+The arm is bolted to a fixed base station in the middle of the processing area, so everything it handles is brought to it. The crusher and the conveyor are fixed; the eBot and the cargo rover come and go.
+
+The station runs one loop:
+
+    The eBot arrives with raw orecollected at the excavation region, out on the site, and it waits while the arm unloads
+    The arm lifts each piece off the eBot and drops it into the crusher's hopperthe crusher is behind the base station; the magnet is the only tool the arm has for this
+    The crusher pulverises what it is givenno robot is involved; the station does this on its own
+    The conveyor carries the processed ore back out, to the arm's righteach block shows its mineral's colour on one face: azurite blue, malachite green, vanadinite orange
+    The arm sorts each block into its own container on the cargo roverto the arm's left, one container per mineral, and it leaves once they are full
+
+The arm handles every ore twice: raw into the crusher, processed out to the cargo rover.
+
+Steps 2 and 5 are the two manipulation problems in this theme, and step 4 is where the perception work happens. The RealSense Camera covers the camera’s view of the conveyor. eBot Manual covers the half of the loop that happens out on the site.
+Every interface
+
+You publish to these, and nothing else. End-effector servoing and Joint servoing cover what each one accepts.
+Topic	Type
+/delta_twist_cmds	geometry_msgs/msg/TwistStamped
+/delta_joint_cmds	control_msgs/msg/JointJog
+
+You read these. Topics the arm publishes has the rates and what each carries. The two status topics have sections of their own: Status codes and Reading /arm_status_detail.
+Topic	Type
+/joint_states	sensor_msgs/msg/JointState
+/tcp_pose_raw	geometry_msgs/msg/PoseStamped
+/ur7e/end_effector/force_magnitude	std_msgs/msg/Float32
+/arm_status	std_msgs/msg/Int32
+/arm_status_detail	diagnostic_msgs/msg/DiagnosticArray
+
+You call these. The first two are in The active input controller, the third in Recovering from a latch, and the last two in The Magnetic Tool.
+Service	Type
+/ur_arm_controller/list_controllers	controller_manager_msgs/srv/ListControllers
+/ur_arm_controller/switch_controller	controller_manager_msgs/srv/SwitchController
+/ur_arm_controller/unlock_protective_stop	std_srvs/srv/Trigger
+/magnet	std_srvs/srv/SetBool
+/magnet_status	std_srvs/srv/Trigger
+Bringing the arm up
+Terminal window
+
+ros2 launch eyantra_kepler_colony task0.launch.py
+
+Gazebo
+the Kepler world
+wait 5 s
+the arm is spawned
+joint_state_broadcaster
+starts publishing /joint_states
+forward_position_controller
+takes the joint command interfaces
+ur_arm_controller
+the one you send commands to
+verifies the arm
+ready
+Each stage waits for the one before it. Commands sent before the last arrow are refused with fault 93.
+
+The arm is ready when the servo prints its second line:
+
+[ur_arm_controller]: active input controller: delta_twist_controller
+[ur_arm_controller]: ready: arm verified, safety armed
+
+Useful launch arguments:
+Argument	Default	Effect
+gui	true	false runs Gazebo headless, which is much faster if you do not need to watch
+arm	true	false skips the arm entirely
+ebot	true	false skips the eBot
+arm_delay	5.0	Seconds to wait before spawning the arm
+verbosity	1	Gazebo console verbosity, 0–4
+
+The arm can also be launched on its own into an already-running world, with RViz:
+Terminal window
+
+ros2 launch ur_description spawn_ur7e.launch.py launch_rviz:=true
+
+Every wall-clock rate on this page assumes the simulation is keeping up. See Simulation Performance before treating the arm as slow.
+
+The arm comes up folded, with the elbow 20° from its limit. Read Joint limits and the start pose before the first move: a straight-down command from that pose latches the arm.
+Arm frames
+
+The servo reports and accepts everything in the arm’s own frames, and they arrive in two groups. Transforms and tf2 covers how to look any of them up.
+
+The static group is published once on /tf_static and never changes:
+
+    worldthe arena reference
+        arm_mount
+            arm_basethe base station the arm is bolted to
+            base_linkthe frame you command in
+                basethe UR base frame, same orientation as base_link here
+                base_link_inertiastart of the moving chain
+                camera_link
+                    camera_color_optical_framewhere camera measurements land
+    wrist_3_linkthe last link of the moving group below, not a root of its own
+        flangethe tool mounting face
+            tool0
+                tcpthe tool centre point, 20.4 mm out along the tool axis
+            end_effectorcoincident with flange
+
+You command in base_link and the servo drives tcp.
+
+The moving group is one transform per joint, published on /tf at the controller rate. It is a straight chain: base_link_inertia → shoulder_link → upper_arm_link → forearm_link → wrist_1_link → wrist_2_link → wrist_3_link.
+
+base_link follows the REP 103 body convention, so a twist’s linear components mean:
+Axis	Direction
++X	forward, away from the arm’s base
++Y	to the left
++Z	up
+
+twist.angular is the tool’s angular velocity about those same axes, taken at tcp. A twist with linear zero and angular.z positive turns the tool anticlockwise seen from above while holding its position.
+
+The servo accepts a twist in
+base_link
+only
+
+base_link, base and base_link_inertia share one orientation here, so a twist stamped with any of them would be the same twist. The servo takes base_link only even so: stamp one base and it is dropped with a warning. Stamp your twists base_link.
+
+The flange → end_effector transform comes from a static publisher rather than from /joint_states. The tool is mounted on a sprung prismatic joint, which is not one of the six controlled joints. The launch file publishes that transform separately.
+Commanding the arm
+
+The servo accepts velocity commands, never positions: you say how fast to move and in which direction, and you keep saying it. Two controllers accept those commands, and exactly one is live at any moment. End-effector servoing is the one running at start-up, so it is what you get unless you switch.
+End-effector servoing
+
+You give a velocity for the tool, in base_link, and the servo solves for the joint velocities that produce it. All six joints move together so that tcp travels in a straight line while its orientation is held.
+Commanded in task space: X, Y, Z, a diagonal, then a rotation holding position. The servo coordinates every joint.
+Interface	Value
+Topic	/delta_twist_cmds
+Type	geometry_msgs/msg/TwistStamped
+Controller	delta_twist_controller (active at start-up)
+
+    twist.linear is the velocity of tcp in base_link, in m/s.
+    twist.angular is the rotation of the tool about the base_link axes, in rad/s.
+    header.frame_id must be empty or base_link. Anything else, base included, is rejected. This matches URScript’s speedl, which is also base-referenced.
+    Any non-finite value drops the message.
+
+Terminal window
+
+ros2 topic pub -r 20 /delta_twist_cmds geometry_msgs/msg/TwistStamped \
+  '{twist: {linear: {x: 0.03}}}'
+
+Joint servoing
+
+Switch to this controller before using it, as described in The active input controller below.
+
+You name joints and give each an angular velocity in rad/s. The arm does exactly that, joint by joint. Nothing coordinates them, so the tool sweeps an arc rather than a line.
+Each joint driven on its own. Moving one swings every link downstream, so the tool travels an arc.
+Interface	Value
+Topic	/delta_joint_cmds
+Type	control_msgs/msg/JointJog
+Controller	delta_joint_controller
+
+Only two fields of JointJog are read:
+
+    velocities — rad/s per joint. This is the command.
+    joint_names — which joints those velocities belong to. You may name a subset, and joints you leave out are not commanded. Leave the field empty and the servo requires exactly 6 velocities in chain order: shoulder_pan_joint, shoulder_lift_joint, elbow_joint, wrist_1_joint, wrist_2_joint, wrist_3_joint. Names are matched exactly, suffix included.
+
+Everything else is ignored, and the servo says so on its console:
+You set	What happens
+displacements	Ignored. This is a velocity servo, so the arm will not move by the displacement given
+duration	Ignored. Commands are a stream kept alive by their arrival rate, not one-shot moves
+A name that is not a joint of the chain	Whole message dropped
+The same name twice	Whole message dropped
+joint_names and velocities of different lengths	Whole message dropped
+Any non-finite value (NaN, inf)	Whole message dropped
+
+Move one joint from the terminal:
+Terminal window
+
+ros2 topic pub -r 20 /delta_joint_cmds control_msgs/msg/JointJog \
+  '{joint_names: ["shoulder_pan_joint"], velocities: [0.2]}'
+
+Press Ctrl-C and the arm stops.
+The active input controller
+
+Both controllers drive the same joints, so the servo runs exactly one of them.
+
+Publish to the inactive one and nothing moves. The servo logs the reason:
+
+ignoring /delta_joint_cmds: 'delta_joint_controller' is not the
+active input controller (active: delta_twist_controller). Switch with:
+  ros2 service call ur_arm_controller/switch_controller ...
+
+See which one is live:
+Terminal window
+
+ros2 service call /ur_arm_controller/list_controllers \
+  controller_manager_msgs/srv/ListControllers
+
+Switch to the other:
+Terminal window
+
+ros2 service call /ur_arm_controller/switch_controller \
+  controller_manager_msgs/srv/SwitchController \
+  "{activate_controllers: ['delta_joint_controller']}"
+
+The response says what happened: switched from delta_twist_controller to delta_joint_controller, or <controller> already active. The switch takes effect at once and is safe to call at any time.
+
+The servo has its own controller manager
+
+The service lives under /ur_arm_controller/, not /controller_manager/. The two have identical names and identical types. The other one manages the layer underneath the servo, where switching anything off breaks the arm. Check the namespace first.
+Command rate, acceleration and scaling
+
+Commands are a stream, not a queue of moves.
+If you	The servo	Shows up as
+Stop publishing for 0.15 s	Drops to zero velocity and holds position	command_stream flips live to stale
+Publish over an input cap	Discards the whole message, not scaled to fit	14 (WARNING_INPUT_REJECTED) for half a second, with the value and limit in input_reject_reason
+Ask for a twist one joint cannot reach	Scales the whole command down; the direction survives	A warning once the scale falls far enough
+Step-change a command	Ramps it — the joints have an acceleration limit	A burst of large velocity moves the arm only a short way
+
+Publish at 20 Hz or faster, from a timer rather than a loop with a sleep in it. See Running code on a timer.
+Input caps on rate and size
+
+A message over any of these is discarded entirely, before anything is solved.
+Topic	Checked	Cap
+/delta_twist_cmds	The magnitude of twist.linear	0.15 m/s
+/delta_twist_cmds	The magnitude of twist.angular	0.35 rad/s
+/delta_joint_cmds	Each velocity you named, on its own	0.35 rad/s — not the joint’s 180°/s model limit
+
+Magnitudes, not components. 0.1 m/s on each of x, y and z is 0.17 m/s of tool motion, over the cap, so the whole twist goes. An arm that never moves at all, with no fault latched, is nearly always this. Clamp your controller’s output before you publish it.
+
+Scaling has no floor. Ask for twenty times the limit and you get a twentieth of it, the arm crawling rather than refusing. That silence is why a very low scale raises a warning, almost always a unit error, or a twist built in the wrong frame.
+Coasting after the last command
+Commanded tool speed	Actually reached	Distance travelled after the last command
+0.02 m/s	0.020 m/s	5 mm
+0.05 m/s	0.050 m/s	22 mm
+0.10 m/s	0.083 m/s	52 mm
+
+Three runs at each speed, spread under a millimetre. The servo runs the last setpoint out for 0.15 s, then decelerates at about 0.09 m/s² at the tool. The coast grows faster than the speed, so halving the approach speed cuts the overshoot by more than half. Arriving at 0.10 m/s leaves the tool about 52 mm past the pose you servoed to. That is wider than the magnet’s capture envelope, and nothing afterwards corrects it.
+
+The middle column is the second lesson. At 0.10 m/s the tool topped out near 0.083 m/s, below the 0.15 m/s cap, so something in that arm configuration bound first. Measure the speed you are actually getting.
+
+Holding position is exact. Measured over 20 s with nothing publishing, /tcp_pose_raw does not change to six decimal places. A controller that keeps integrating after arrival is correcting an error that does not exist.
+Joint limits and the start pose
+Joint	Range	Model max velocity	Effort limit
+shoulder_pan_joint	±360°	180°/s	150 N·m
+shoulder_lift_joint	±360°	180°/s	150 N·m
+elbow_joint	±160°	180°/s	150 N·m
+wrist_1_joint	±360°	180°/s	28 N·m
+wrist_2_joint	±360°	180°/s	28 N·m
+wrist_3_joint	±360°	180°/s	28 N·m
+
+The model’s 180°/s is not the speed you may command
+
+The middle column is the arm model’s own limit. ur_arm_controller enforces a much tighter one: 0.35 rad/s (about 20°/s) per joint, and it does not clamp. A /delta_joint_cmds velocity above that is rejected whole and the arm does not move at all. Size joint commands against 0.35 rad/s, not against this table.
+
+The arm starts at these joint angles in radians:
+
+shoulder_pan   0.0       wrist_1  -0.174533
+shoulder_lift -0.523599  wrist_2   1.570796
+elbow         -2.443461  wrist_3   1.570796
+
+20° left spends the 20° start pose, folded elbow near mid-range
+A straight-down command from the folded pose spends the elbow's last 20° before the tool moves.
+
+The start pose is 20° from the elbow limit
+
+elbow_joint starts at −2.443461 rad, against a −2.7925 rad (−160°) limit. That leaves 0.349 rad.
+
+A straight-down command spends it almost at once. The arm hits WARNING_JOINT_LIMIT, then CRITICAL_JOINT_LIMIT, and latches before the tool reaches the conveyor. Dragging the tool sideways across the cell does the same.
+
+Unfold in joint space before you command a Cartesian move.
+
+A pose like this one puts the elbow mid-range, where the arm has the most room to servo in task space:
+
+shoulder_pan 0.0     shoulder_lift -1.20   elbow -1.60
+wrist_1 -1.90        wrist_2 1.57          wrist_3 1.57
+
+It illustrates the idea rather than being a pose to copy: the only property claimed for it is the elbow sitting mid-range. Getting there is a joint-space job, which Unfold first, then approach sets out in four steps.
+
+The start pose also sits close to a wrist singularity, so from there small Cartesian moves can flicker into WARNING_SINGULARITY and back. Unfolding fixes that too.
+Topics the arm publishes
+
+Types are in Every interface.
+Topic	Rate	What it carries
+/joint_states	500 Hz configured	Position, velocity and effort for the six joints
+/tcp_pose_raw	200 Hz	Tool pose in base_link
+/ur7e/end_effector/force_magnitude	100 Hz	External force at the tool, in newtons, tool weight removed
+/arm_status	200 Hz	One number: the arm’s state
+/arm_status_detail	5 Hz	The same state, explained
+
+These behave in ways the table cannot carry.
+
+    /arm_status_detail is slow — 5 Hz against /arm_status’s 200 Hz. React to the integer, read the detail to find out why. A state machine that waits on the detail adds up to 200 ms per decision.
+    /joint_states is in alphabetical order, not chain order. Index into it by looking up name, never by position. The commands you send use chain order.
+    force_magnitude has the tool’s own weight removed, so an untouched tool reads about 1 N of noise. Being a magnitude, it cannot tell a 1.5 N press from a 1.5 N pull.
+
+The safety system
+
+The servo continuously checks five things: joint limits, singularity, self-collision, external contact, and joint torque. Each has a warning level and a critical level, and only one of them stops the arm.
+0  OK
+the arm moves
+a check passes its warn threshold
+1x  WARNING
+advisory. The arm keeps moving, and this clears itself when the condition goes
+past the critical threshold
+2x  CRITICAL — latched
+all motion refused. Nothing clears it on its own
+unlock_protective_stop
+in recovery
+5 s of commanding, and only motion that reduces the violation is accepted
+the violation goes
+0  OK
+A warning clears itself, a critical does not. Command further in, or miss the 5 s window, and it relatches.
+Status codes
+
+/arm_status publishes a single integer, and the tens digit is the tier.
+Code	State	Tier	Latches?	Meaning
+0	OK	0	—	Normal
+10	WARNING_JOINT_LIMIT	1	no	A joint is near a limit
+11	WARNING_SINGULARITY	1	no	The pose is losing a direction of motion
+12	WARNING_COLLISION	1	no	Contact force above the warn threshold
+13	WARNING_OVERLOAD	1	no	A joint is above the warn fraction of its torque limit
+14	WARNING_INPUT_REJECTED	1	no	A command exceeded a velocity cap and was not acted on
+20	CRITICAL_JOINT_LIMIT	2	yes	A joint reached its limit
+21	CRITICAL_SINGULARITY	2	yes	The pose is singular
+22	CRITICAL_COLLISION	2	yes	Contact force above the critical threshold, or a predicted self-collision
+23	CRITICAL_OVERLOAD	2	yes	A joint is at the critical fraction of its torque limit
+90	FAULT_NO_JOINT_STATES	9	—	/joint_states never arrived
+91	FAULT_STALE_JOINT_STATES	9	—	/joint_states stopped arriving
+92	FAULT_DESCRIPTION_MODIFIED	9	permanent	The arm description does not match the controller
+93	FAULT_DESCRIPTION_MISSING	9	—	/robot_description has not arrived yet
+
+Tier 9 faults are infrastructure problems rather than something you did with a command. They clear when the underlying problem clears. The exception is 92, which never clears; see The arm description check.
+Reading /arm_status_detail
+
+The detail topic carries one DiagnosticStatus named ur_arm_controller: safety. Read code and latched for the current state; the rest is for when you have the message in front of you.
+Every key in the message
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+
+What fires each check
+
+Each check has a warning level and a critical level. Write your node against the codes and latched_reason rather than against a force you have guessed at. A warning is the arm telling you to back off, and a critical is it stopping.
+What fires each of the five, and what it runs on
+	
+	
+	
+	
+	
+	
+
+Recovering from a latch
+
+Recovery is the way back from a fault, not a step in a working routine. A protective stop means the motion you commanded took the arm somewhere it could not go, and unlocking leaves that pose unchanged. Write the approach so that nothing latches:
+
+    Unfold before you command in task space, so the elbow is not spending its last degrees. See Joint limits and the start pose.
+    Slow the tool before it reaches a surface, because the arm travels on after your last message. See Coasting after the last command.
+    Stop on your own tolerance, rather than driving in until a check stops you.
+
+A node that unlocks and carries on meets the same fault a second later, and spends the run’s time doing it.
+
+When a critical check fires, the arm stops and the servo logs why:
+
+CRITICAL_SINGULARITY (code 21, …)
+  at q=[-4.6905 -2.0962 -1.0223 -0.3722 3.1192 2.7404]
+  ...
+  call ur_arm_controller/unlock_protective_stop to release
+
+The line between carries the controller’s own diagnostics. They are not part of the interface, and nothing you write should read them. The code, latched_reason and the joint angles are what the message is telling you.
+
+Clearing it takes two steps. First, unlock:
+Terminal window
+
+ros2 service call /ur_arm_controller/unlock_protective_stop std_srvs/srv/Trigger
+
+success=True, message='unlocked CRITICAL_SINGULARITY; move away from the fault'
+
+The arm is now in recovery: latched goes False, in_recovery goes True, and only motion that reduces the violation is accepted. Command further in and it latches again at once.
+
+Second, move away. Once the violation is gone the servo prints recovered (now …) and normal operation resumes.
+
+The recovery window is 5 seconds
+
+Unlocking does not by itself fix anything. Leave the fault in place and the arm re-latches when the window expires:
+
+recovery window (5.0s) expired with the fault still present
+
+The window counts time spent commanding, not wall-clock time since the unlock. A pause between the two steps does not count against it.
+
+Calling unlock when nothing is latched is harmless. It returns success=True with no protective stop active.
+
+For a tool pressed into a surface: call unlock, then immediately stream an upward twist. The arm lifts off, force_magnitude drops back to about zero, and the status returns to 0.
+The arm description check
+
+The controller carries its own copy of the arm model and checks /robot_description against it. If the two disagree:
+
+UNAUTHORISED MODIFICATION: the arm description does not match this controller.
+The arm is disabled and this cannot be cleared.
+Restore ur_description from a clean checkout and rebuild.
+
+Status 92, with recoverable: False. unlock_protective_stop will not touch it.
+
+Editing ur_description triggers this fault, including edits that look reasonable, such as widening an effort limit because the arm keeps stopping, for instance. Tune your commands, not the description.

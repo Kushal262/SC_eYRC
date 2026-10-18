@@ -1,5 +1,22 @@
 #!/usr/bin/env python3
 
+'''
+*****************************************************************************************
+*
+*        		===============================================
+*           		        StrataCobot (SC) Theme (eYRC 2026-27)
+*        		===============================================
+*
+*  This script implements Task 2A of StrataCobot (SC) Theme (eYRC 2026-27).
+*
+*  This software is made available on an "AS IS WHERE IS BASIS".
+*  Licensee/end user indemnifies and will keep e-Yantra indemnified from
+*  any and all claim(s) that emanate from the use of the Software or
+*  breach of the terms of this agreement.
+*
+*****************************************************************************************
+'''
+
 # Team ID:          3124
 # Author List:		Kuhal, Manav
 # Filename:		    task2A_perception.py

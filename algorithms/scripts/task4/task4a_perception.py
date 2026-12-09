@@ -30,41 +30,34 @@ COLOUR_RANGES = {
         (np.array([100, 120, 50]), np.array([130, 255, 255])),   # Blue
     ],
     'malachite_ore': [
-        (np.array([35, 100, 60]), np.array([90, 255, 255])),     # Green
+        (np.array([35, 100, 60]), np.array([90, 255, 255])),  #green
     ],
     'vanadinite_ore': [
-        (np.array([0, 90, 80]), np.array([25, 255, 255])),       # Orange-Red (low Hue)
-        # Uncomment below if red/orange wraps around 170-179 under lab lights:
-        # (np.array([170, 90, 80]), np.array([179, 255, 255])),
+        (np.array([0, 90, 80]), np.array([25, 255, 255])),       
     ],
 }
 
-# 2. Blob Size & Noise Cleanup
-MIN_AREA = 60           # Increase if small coloured specks/tape get detected
-MAX_AREA = 6000         # Decrease if large coloured background objects get detected
-KERNEL_SIZE = 5         # Morphology brush size (3 or 5)
 
-# 3. Region of Interest (ROI) as image fractions (0.0 to 1.0)
-#    Use this to crop out background clutter (tape, cables, floor, edges)
-ROI_X_MIN = 0.0         # e.g., 0.30 ignores left 30% of image
-ROI_X_MAX = 1.0         # e.g., 0.95 ignores right 5% of image
-ROI_Y_MIN = 0.0         # e.g., 0.05 ignores top 5% of image
-ROI_Y_MAX = 1.0         # e.g., 0.85 ignores bottom 15% of image
+MIN_AREA = 60           
+MAX_AREA = 6000         
+KERNEL_SIZE = 5        
 
-# 4. Lighting Normalization (keep False while copying raw hsv_tuner.py values;
-#    try True if strong shadows/glare across the arena cause missed ores)
+
+ROI_X_MIN = 0.0
+ROI_X_MAX = 1.0
+ROI_Y_MIN = 0.0
+ROI_Y_MAX = 1.0
+
 USE_CLAHE = False
 CLAHE_CLIP_LIMIT = 2.0
 
-# 5. Depth Noise Filtering & Smoothing
-DEPTH_PATCH_HALF = 5    # 5 -> 11x11 pixel box around center for median depth
-MIN_DEPTH_M = 0.15      # Ignore depths closer than 15 cm
-MAX_DEPTH_M = 3.00      # Ignore depths farther than 3.0 m
-EMA_ALPHA = 0.25        # 0.25 = smooth & steady (lower = steadier, higher = faster)
 
-# 6. Tracking & Timing
+DEPTH_PATCH_HALF = 5
+MAX_DEPTH_M = 3.00
+EMA_ALPHA = 0.25
+
 MAX_MATCH_DIST_PX = 80.0
-PROCESS_PERIOD = 0.1    # Run & publish TF at 10 Hz
+PROCESS_PERIOD = 0.1
 BASE_FRAME = 'base_link'
 
 # ==========================================================================
@@ -90,7 +83,7 @@ class Task4a(Node):
         self.ore_memory = {ore: {} for ore in COLOUR_RANGES}
         self.ore_positions = {}
 
-        # Subscribers (qos_profile_sensor_data works with both RealSense & Gazebo)
+        # Subscribers 
         self.color_sub = self.create_subscription(
             Image,
             '/camera/camera/color/image_raw',
@@ -136,7 +129,7 @@ class Task4a(Node):
         else:
             depth = depth.astype(np.float32)
 
-        # Replace NaN / inf / negative values with 0.0 so median ignores them
+        
         self.depth_image = np.where(np.isfinite(depth) & (depth > 0.0), depth, 0.0)
 
     def camera_info(self, msg):
@@ -159,7 +152,7 @@ class Task4a(Node):
         hsv = self.preprocess_hsv(image)
         img_h, img_w = hsv.shape[:2]
 
-        # Build ROI mask once
+        # Build ROI mask
         roi_mask = np.zeros((img_h, img_w), dtype=np.uint8)
         x0 = max(0, int(img_w * ROI_X_MIN))
         x1 = min(img_w, int(img_w * ROI_X_MAX))
@@ -192,7 +185,6 @@ class Task4a(Node):
                 cY = y + h // 2
                 candidates.append((area, cX, cY, (x, y, w, h)))
 
-            # Keep at most the 2 largest valid blobs of this ore colour
             candidates.sort(key=lambda item: item[0], reverse=True)
             detected_by_type[ore_type] = candidates[:2]
 
@@ -281,7 +273,7 @@ class Task4a(Node):
         detected_by_type = self.detection(debug_img)
 
         for ore_type, candidates in detected_by_type.items():
-            # On first detection, sort top-to-bottom then left-to-right for deterministic _1 / _2
+            
             if not self.ore_memory[ore_type]:
                 candidates.sort(key=lambda item: (item[2], item[1]))
 
@@ -304,7 +296,7 @@ class Task4a(Node):
                     else:
                         self.ore_positions[ore_id] = pos_base
 
-                # Annotate debug image
+                
                 draw_col = ORE_DRAW_COLOURS.get(ore_type, (255, 255, 255))
                 cv2.rectangle(debug_img, (bx, by), (bx + bw, by + bh), draw_col, 2)
                 cv2.circle(debug_img, (cX, cY), 4, draw_col, -1)
@@ -318,7 +310,6 @@ class Task4a(Node):
                     2,
                 )
 
-        # Continuously broadcast all settled ore transforms
         transforms = []
         for ore_id, (px, py, pz) in self.ore_positions.items():
             t = TransformStamped()
@@ -334,7 +325,6 @@ class Task4a(Node):
         if transforms:
             self.tf_broadcaster.sendTransform(transforms)
 
-        # Publish debug visualization image
         debug_msg = self.bridge.cv2_to_imgmsg(debug_img, encoding='bgr8')
         debug_msg.header.stamp = now_msg
         debug_msg.header.frame_id = self.camera_frame

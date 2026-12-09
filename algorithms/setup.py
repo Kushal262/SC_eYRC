@@ -55,6 +55,10 @@ SCRIPTS = [
     'scripts/task3b/task3B_manipulation.py',
     'scripts/task3b/task3B_planning.py',
     'scripts/task3b/task3B_navigation.py',
+    'scripts/task4/node1.py',
+    'scripts/task4/node2.py',
+    'scripts/task4/node3.py',
+    'scripts/task4/task4a_perception.py',
 ]
 
 
